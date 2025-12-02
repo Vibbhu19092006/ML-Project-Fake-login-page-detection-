@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Page Detector</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .risk-low { @apply bg-green-100 border-green-500 text-green-800; }
+        .risk-medium { @apply bg-yellow-100 border-yellow-500 text-yellow-800; }
+        .risk-high { @apply bg-red-100 border-red-500 text-red-800; }
+        .feature-item { @apply flex justify-between items-center p-2 border-b border-gray-200; }
+        .highlight { background-color: #fef3c7; padding: 2px 4px; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">
+                <i class="fas fa-shield-alt text-blue-600"></i>
+                Phishing Page Detector
+            </h1>
+            <p class="text-gray-600">Analyze login pages for potential phishing indicators</p>
+        </div>
+
+        <!-- Safety Warning -->
+        <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
+            <div class="flex">
+                <i class="fas fa-exclamation-triangle text-yellow-400 mt-1 mr-3"></i>
+                <div>
+                    <h3 class="text-sm font-medium text-yellow-800">Safety Instructions</h3>
+                    <ul class="mt-2 text-sm text-yellow-700 list-disc list-inside">
+                        <li>Never enter real credentials on suspicious pages</li>
+                        <li>For URL mode: You may need to disable CORS in browser for testing</li>
+                        <li>This tool analyzes HTML structure only - use additional verification</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Section -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <div class="mb-4">
+                <div class="flex space-x-4 mb-4">
+                    <button id="urlModeBtn" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">
+                        URL Mode
+                    </button>
+                    <button id="htmlModeBtn" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 transition">
+                        HTML Source Mode
+                    </button>
+                </div>
+            </div>
+
+            <!-- URL Input -->
+            <div id="urlInput" class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Suspicious URL</label>
+                <div class="flex">
+                    <input type="url" id="urlField" class="flex-1 px-3 py-2 border border-gray-300 rounded-l-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                           placeholder="https://example.com/login">
+                    <button id="analyzeUrlBtn" class="px-6 py-2 bg-blue-600 text-white rounded-r-md hover:bg-blue-700 transition">
+                        Analyze
+                    </button>
+                </div>
+            </div>
+
+            <!-- HTML Input -->
+            <div id="htmlInput" class="mb-4 hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-2">HTML Source Code</label>
+                <textarea id="htmlField" rows="8" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                          placeholder="Paste HTML source code here..."></textarea>
+                <button id="analyzeHtmlBtn" class="mt-2 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">
+                    Analyze HTML
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading -->
+        <div id="loading" class="hidden text-center py-8">
+            <i class="fas fa-spinner fa-spin text-2xl text-blue-600"></i>
+            <p class="mt-2 text-gray-600">Analyzing page...</p>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results" class="hidden">
+            <!-- Risk Score -->
+            <div id="riskScore" class="bg-white rounded-lg shadow-md p-6 mb-6">
+                <div class="text-center">
+                    <div id="scoreCircle" class="inline-flex items-center justify-center w-24 h-24 rounded-full text-2xl font-bold mb-4">
+                        <span id="scoreValue">0</span>
+                    </div>
+                    <h3 id="verdict" class="text-xl font-semibold mb-2">Analyzing...</h3>
+                    <p id="verdictDesc" class="text-gray-600"></p>
+                </div>
+            </div>
+
+            <!-- Feature Analysis -->
+            <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                <h3 class="text-lg font-semibold mb-4">
+                    <i class="fas fa-list-check text-blue-600 mr-2"></i>
+                    Feature Analysis
+                </h3>
+                <div id="featureList" class="space-y-1"></div>
+            </div>
+
+            <!-- Red Flags -->
+            <div id="redFlagsSection" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
+                <h3 class="text-lg font-semibold mb-4 text-red-600">
+                    <i class="fas fa-flag text-red-600 mr-2"></i>
+                    Red Flags Detected
+                </h3>
+                <ul id="redFlagsList" class="space-y-2"></ul>
+            </div>
+
+            <!-- HTML Preview -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold mb-4">
+                    <i class="fas fa-code text-blue-600 mr-2"></i>
+                    HTML Analysis
+                </h3>
+                <div id="htmlPreview" class="bg-gray-100 p-4 rounded-md text-sm font-mono max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class PhishingDetector {
+            constructor() {
+                this.initializeEventListeners();
+                this.suspiciousKeywords = ['verify', 'urgent', 'security', 'update payment', 'suspended', 'confirm', 'validate'];
+                this.legitimateBrands = ['google', 'facebook', 'paypal', 'microsoft', 'apple', 'amazon', 'twitter', 'instagram'];
+            }
+
+            initializeEventListeners() {
+                document.getElementById('urlModeBtn').addEventListener('click', () => this.switchMode('url'));
+                document.getElementById('htmlModeBtn').addEventListener('click', () => this.switchMode('html'));
+                document.getElementById('analyzeUrlBtn').addEventListener('click', () => this.analyzeUrl());
+                document.getElementById('analyzeHtmlBtn').addEventListener('click', () => this.analyzeHtml());
+            }
+
+            switchMode(mode) {
+                const urlInput = document.getElementById('urlInput');
+                const htmlInput = document.getElementById('htmlInput');
+                const urlBtn = document.getElementById('urlModeBtn');
+                const htmlBtn = document.getElementById('htmlModeBtn');
+
+                if (mode === 'url') {
+                    urlInput.classList.remove('hidden');
+                    htmlInput.classList.add('hidden');
+                    urlBtn.classList.add('bg-blue-600', 'text-white');
+                    urlBtn.classList.remove('bg-gray-300', 'text-gray-700');
+                    htmlBtn.classList.add('bg-gray-300', 'text-gray-700');
+                    htmlBtn.classList.remove('bg-blue-600', 'text-white');
+                } else {
+                    htmlInput.classList.remove('hidden');
+                    urlInput.classList.add('hidden');
+                    htmlBtn.classList.add('bg-blue-600', 'text-white');
+                    htmlBtn.classList.remove('bg-gray-300', 'text-gray-700');
+                    urlBtn.classList.add('bg-gray-300', 'text-gray-700');
+                    urlBtn.classList.remove('bg-blue-600', 'text-white');
+                }
+            }
+
+            async analyzeUrl() {
+                const url = document.getElementById('urlField').value.trim();
+                if (!url) {
+                    alert('Please enter a URL');
+                    return;
+                }
+
+                this.showLoading();
+                try {
+                    // Try direct fetch first, then suggest CORS proxy
+                    let html;
+                    try {
+                        const response = await fetch(url);
+                        html = await response.text();
+                    } catch (error) {
+                        // Suggest CORS proxy
+                        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+                        try {
+                            const response = await fetch(proxyUrl);
+                            const data = await response.json();
+                            html = data.contents;
+                        } catch (proxyError) {
+                            throw new Error('CORS blocked. Please disable CORS in your browser or use HTML source mode.');
+                        }
+                    }
+                    this.analyzeHtmlContent(html, url);
+                } catch (error) {
+                    this.hideLoading();
+                    alert(`Error fetching URL: ${error.message}`);
+                }
+            }
+
+            analyzeHtml() {
+                const html = document.getElementById('htmlField').value.trim();
+                if (!html) {
+                    alert('Please paste HTML source code');
+                    return;
+                }
+
+                this.showLoading();
+                setTimeout(() => {
+                    this.analyzeHtmlContent(html);
+                }, 500);
+            }
+
+            analyzeHtmlContent(html, url = null) {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                
+                const analysis = this.performAnalysis(doc, html, url);
+                this.displayResults(analysis, html);
+                this.hideLoading();
+            }
+
+            performAnalysis(doc, html, url) {
+                let score = 0;
+                const features = [];
+                const redFlags = [];
+
+                // 1. Input fields analysis
+                const inputs = doc.querySelectorAll('input');
+                const passwordInputs = doc.querySelectorAll('input[type="password"]');
+                const hiddenInputs = doc.querySelectorAll('input[type="hidden"]');
+
+                if (inputs.length < 2) {
+                    score += 15;
+                    features.push({ name: 'Too few input fields', points: 15, suspicious: true });
+                    redFlags.push('Very few input fields detected');
+                } else if (inputs.length > 10) {
+                    score += 10;
+                    features.push({ name: 'Excessive input fields', points: 10, suspicious: true });
+                } else {
+                    features.push({ name: 'Normal input field count', points: 0, suspicious: false });
+                }
+
+                if (passwordInputs.length === 0) {
+                    score += 5;
+                    features.push({ name: 'No password field', points: 5, suspicious: true });
+                } else if (passwordInputs.length > 1) {
+                    score += 8;
+                    features.push({ name: 'Multiple password fields', points: 8, suspicious: true });
+                } else {
+                    features.push({ name: 'Single password field', points: 0, suspicious: false });
+                }
+
+                if (hiddenInputs.length > 5) {
+                    score += 12;
+                    features.push({ name: 'Many hidden inputs', points: 12, suspicious: true });
+                    redFlags.push('Excessive hidden form fields');
+                } else {
+                    features.push({ name: 'Normal hidden inputs', points: 0, suspicious: false });
+                }
+
+                // 2. Form analysis
+                const forms = doc.querySelectorAll('form');
+                let suspiciousForm = false;
+
+                forms.forEach(form => {
+                    const action = form.getAttribute('action');
+                    const method = form.getAttribute('method');
+
+                    if (!action || action === '' || action === '#') {
+                        score += 15;
+                        suspiciousForm = true;
+                        redFlags.push('Form with empty or missing action');
+                    }
+
+                    if (method && method.toLowerCase() === 'get') {
+                        score += 10;
+                        suspiciousForm = true;
+                        redFlags.push('Form uses GET method for sensitive data');
+                    }
+
+                    if (action && url) {
+                        try {
+                            const formUrl = new URL(action, url);
+                            const pageUrl = new URL(url);
+                            if (formUrl.hostname !== pageUrl.hostname) {
+                                score += 20;
+                                suspiciousForm = true;
+                                redFlags.push('Form submits to different domain');
+                            }
+                        } catch (e) {}
+                    }
+                });
+
+                features.push({ 
+                    name: 'Form configuration', 
+                    points: suspiciousForm ? 15 : 0, 
+                    suspicious: suspiciousForm 
+                });
+
+                // 3. Brand impersonation
+                const title = doc.title.toLowerCase();
+                const bodyText = doc.body ? doc.body.textContent.toLowerCase() : '';
+                let brandImpersonation = false;
+
+                this.legitimateBrands.forEach(brand => {
+                    if (title.includes(brand) || bodyText.includes(brand)) {
+                        if (url && !url.toLowerCase().includes(brand)) {
+                            score += 25;
+                            brandImpersonation = true;
+                            redFlags.push(`Impersonating ${brand} brand`);
+                        }
+                    }
+                });
+
+                features.push({ 
+                    name: 'Brand impersonation check', 
+                    points: brandImpersonation ? 25 : 0, 
+                    suspicious: brandImpersonation 
+                });
+
+                // 4. Suspicious keywords
+                let suspiciousWords = 0;
+                this.suspiciousKeywords.forEach(keyword => {
+                    if (title.includes(keyword) || bodyText.includes(keyword)) {
+                        suspiciousWords++;
+                    }
+                });
+
+                if (suspiciousWords >= 2) {
+                    score += 15;
+                    features.push({ name: 'Multiple suspicious keywords', points: 15, suspicious: true });
+                    redFlags.push('Contains urgent/suspicious language');
+                } else if (suspiciousWords === 1) {
+                    score += 8;
+                    features.push({ name: 'Some suspicious keywords', points: 8, suspicious: true });
+                } else {
+                    features.push({ name: 'No suspicious keywords', points: 0, suspicious: false });
+                }
+
+                // 5. External resources
+                const scripts = doc.querySelectorAll('script[src]');
+                const stylesheets = doc.querySelectorAll('link[rel="stylesheet"]');
+                const totalExternal = scripts.length + stylesheets.length;
+
+                if (totalExternal < 3) {
+                    score += 12;
+                    features.push({ name: 'Very few external resources', points: 12, suspicious: true });
+                    redFlags.push('Minimal external resources (typical of phishing)');
+                } else if (totalExternal < 5) {
+                    score += 6;
+                    features.push({ name: 'Few external resources', points: 6, suspicious: true });
+                } else {
+                    features.push({ name: 'Normal external resources', points: 0, suspicious: false });
+                }
+
+                // 6. Security features
+                let securityIssues = 0;
+                
+                const autocompleteOff = doc.querySelectorAll('[autocomplete="off"]');
+                if (autocompleteOff.length > 0) {
+                    score += 8;
+                    securityIssues++;
+                    redFlags.push('Autocomplete disabled (suspicious)');
+                }
+
+                if (html.includes('oncontextmenu="return false"') || html.includes('onselectstart="return false"')) {
+                    score += 10;
+                    securityIssues++;
+                    redFlags.push('Right-click disabled');
+                }
+
+                features.push({ 
+                    name: 'Security restrictions', 
+                    points: securityIssues * 8, 
+                    suspicious: securityIssues > 0 
+                });
+
+                // 7. HTTPS check
+                if (url && !url.startsWith('https://')) {
+                    score += 15;
+                    features.push({ name: 'Non-HTTPS URL', points: 15, suspicious: true });
+                    redFlags.push('Not using secure HTTPS connection');
+                } else {
+                    features.push({ name: 'HTTPS connection', points: 0, suspicious: false });
+                }
+
+                // 8. Favicon check
+                const favicon = doc.querySelector('link[rel*="icon"]');
+                if (!favicon) {
+                    score += 5;
+                    features.push({ name: 'Missing favicon', points: 5, suspicious: true });
+                } else {
+                    features.push({ name: 'Favicon present', points: 0, suspicious: false });
+                }
+
+                return { score: Math.min(score, 100), features, redFlags };
+            }
+
+            displayResults(analysis, html) {
+                document.getElementById('results').classList.remove('hidden');
+
+                // Display score
+                const scoreElement = document.getElementById('scoreValue');
+                const scoreCircle = document.getElementById('scoreCircle');
+                const verdict = document.getElementById('verdict');
+                const verdictDesc = document.getElementById('verdictDesc');
+
+                scoreElement.textContent = analysis.score;
+
+                let riskClass, verdictText, description;
+                if (analysis.score < 30) {
+                    riskClass = 'risk-low';
+                    verdictText = 'Likely Legitimate';
+                    description = 'Low risk indicators detected';
+                } else if (analysis.score <= 70) {
+                    riskClass = 'risk-medium';
+                    verdictText = 'Suspicious';
+                    description = 'Multiple risk indicators present';
+                } else {
+                    riskClass = 'risk-high';
+                    verdictText = 'High Risk (Likely Phishing)';
+                    description = 'Strong phishing indicators detected';
+                }
+
+                scoreCircle.className = `inline-flex items-center justify-center w-24 h-24 rounded-full text-2xl font-bold mb-4 border-4 ${riskClass}`;
+                verdict.textContent = verdictText;
+                verdict.className = `text-xl font-semibold mb-2 ${riskClass.includes('green') ? 'text-green-800' : riskClass.includes('yellow') ? 'text-yellow-800' : 'text-red-800'}`;
+                verdictDesc.textContent = description;
+
+                // Display features
+                const featureList = document.getElementById('featureList');
+                featureList.innerHTML = '';
+                analysis.features.forEach(feature => {
+                    const div = document.createElement('div');
+                    div.className = 'feature-item';
+                    div.innerHTML = `
+                        <span class="${feature.suspicious ? 'text-red-600' : 'text-green-600'}">
+                            <i class="fas ${feature.suspicious ? 'fa-exclamation-triangle' : 'fa-check-circle'} mr-2"></i>
+                            ${feature.name}
+                        </span>
+                        <span class="font-semibold ${feature.points > 0 ? 'text-red-600' : 'text-green-600'}">
+                            +${feature.points}
+                        </span>
+                    `;
+                    featureList.appendChild(div);
+                });
+
+                // Display red flags
+                const redFlagsSection = document.getElementById('redFlagsSection');
+                const redFlagsList = document.getElementById('redFlagsList');
+                
+                if (analysis.redFlags.length > 0) {
+                    redFlagsSection.classList.remove('hidden');
+                    redFlagsList.innerHTML = '';
+                    analysis.redFlags.forEach(flag => {
+                        const li = document.createElement('li');
+                        li.innerHTML = `<i class="fas fa-exclamation-circle text-red-500 mr-2"></i>${flag}`;
+                        li.className = 'text-red-700';
+                        redFlagsList.appendChild(li);
+                    });
+                } else {
+                    redFlagsSection.classList.add('hidden');
+                }
+
+                // Display HTML preview
+                const htmlPreview = document.getElementById('htmlPreview');
+                const truncatedHtml = html.length > 2000 ? html.substring(0, 2000) + '...' : html;
+                htmlPreview.textContent = truncatedHtml;
+            }
+
+            showLoading() {
+                document.getElementById('loading').classList.remove('hidden');
+                document.getElementById('results').classList.add('hidden');
+            }
+
+            hideLoading() {
+                document.getElementById('loading').classList.add('hidden');
+            }
+        }
+
+        // Initialize the detector when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new PhishingDetector();
+        });
+    </script>
+</body>
+</html>
